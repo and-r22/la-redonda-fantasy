@@ -1,0 +1,53 @@
+name: Compilar APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Descomprimir el proyecto
+        run: unzip -o la_redonda_fantasy.zip
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generar la carpeta Android
+        run: flutter create --platforms=android --project-name fantasy_laliga .
+
+      - name: Poner el nombre La Redonda Fantasy
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="La Redonda Fantasy"/' android/app/src/main/AndroidManifest.xml
+          grep android:label android/app/src/main/AndroidManifest.xml
+
+      - name: Descargar dependencias
+        run: flutter pub get
+
+      - name: Pruebas (no bloquean el APK)
+        run: flutter test
+        continue-on-error: true
+
+      - name: Compilar el APK
+        run: flutter build apk --release
+
+      - name: Guardar el APK para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: la-redonda-fantasy-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
