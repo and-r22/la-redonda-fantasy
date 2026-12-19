@@ -10,22 +10,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar el repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Descomprimir el proyecto
         run: unzip -o la_redonda_fantasy.zip
 
       - name: Instalar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
+          flutter-version: "3.50.3"
+          cache: false
+          pub-cache: false
 
       - name: Generar la carpeta Android
         run: flutter create --platforms=android --project-name fantasy_laliga .
@@ -46,7 +48,7 @@ jobs:
         run: flutter build apk --release
 
       - name: Guardar el APK para descargar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: la-redonda-fantasy-apk
           path: build/app/outputs/flutter-apk/app-release.apk
