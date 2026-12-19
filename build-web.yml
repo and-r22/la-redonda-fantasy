@@ -1,0 +1,63 @@
+name: Publicar versión web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v5
+
+      - name: Descomprimir el proyecto
+        run: unzip -o la_redonda_fantasy.zip
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: false
+          pub-cache: false
+
+      - name: Generar la carpeta web
+        run: flutter create --platforms=web --project-name fantasy_laliga .
+
+      - name: Poner el nombre La Redonda Fantasy
+        run: |
+          sed -i 's|<title>[^<]*</title>|<title>La Redonda Fantasy</title>|' web/index.html
+          grep -i '<title>' web/index.html
+
+      - name: Descargar dependencias
+        run: flutter pub get
+
+      - name: Compilar la versión web
+        run: flutter build web --release --base-href /la-redonda-fantasy/
+
+      - name: Preparar la publicación
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
