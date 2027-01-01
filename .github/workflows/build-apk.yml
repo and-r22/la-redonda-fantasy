@@ -24,6 +24,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # El repo solo contiene la_redonda_fantasy.zip y archivos
+      # sueltos en la raíz: Sin descomprimir no existen lib/,
+      # assets/ ni web_push/ en el runner y falla el icono.
+      - name: Descomprimir el proyecto
+        run: |
+          if [ -f la_redonda_fantasy.zip ]; then
+            unzip -o la_redonda_fantasy.zip
+          fi
+          test -d lib && test -d assets/iconos && test -d web_push
+
       - name: Instalar Java 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
