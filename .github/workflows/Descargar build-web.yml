@@ -1,0 +1,112 @@
+name: Publicar versión web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+# Permisos mínimos por job (v0.34.12): el build solo lee el repo;
+# publicar en Pages es solo del job de despliegue.
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: false
+          pub-cache: false
+
+      - name: Generar la carpeta web
+        run: flutter create --platforms=web --project-name fantasy_laliga .
+
+      - name: Poner el nombre La Redonda Fantasy
+        run: |
+          sed -i 's|<title>[^<]*</title>|<title>La Redonda Fantasy</title>|' web/index.html
+          grep -i '<title>' web/index.html
+
+      - name: Poner el icono de La Redonda Fantasy
+        run: |
+          cp assets/iconos/icono-48.png web/favicon.png
+          cp assets/iconos/icono-192.png web/icons/Icon-192.png
+          cp assets/iconos/icono-512.png web/icons/Icon-512.png
+          cp assets/iconos/icono-192.png web/icons/Icon-maskable-192.png
+          cp assets/iconos/icono-512.png web/icons/Icon-maskable-512.png
+
+      # Push PWA VAPID gratis: Service worker solo-push (sin
+      # caché), permiso/suscripción y manifest instalable. En
+      # iPhone exige pantalla de inicio: Metas de Apple y
+      # manifest standalone. Los archivos viven en web_push/
+      # porque flutter create regenera web/ en cada CI.
+      - name: Poner push PWA (solo-push, sin caché)
+        run: |
+          cp web_push/push-sw.js web/push-sw.js
+          cp web_push/push.js web/push.js
+          cp web_push/manifest.json web/manifest.json
+          python3 - <<'PY'
+          from pathlib import Path
+          ruta = Path('web/index.html')
+          texto = ruta.read_text()
+          metas = (
+              '  <meta name="mobile-web-app-capable" content="yes">\n'
+              '  <meta name="apple-mobile-web-app-capable" content="yes">\n'
+              '  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
+              '  <meta name="apple-mobile-web-app-title" content="La Redonda">\n'
+              '  <link rel="apple-touch-icon" href="icons/Icon-192.png">\n'
+              '  <script src="push.js" defer></script>\n'
+          )
+          if 'push.js' not in texto:
+              texto = texto.replace('</head>', metas + '</head>', 1)
+          ruta.write_text(texto)
+          PY
+          grep -E 'push.js|apple-mobile-web-app-capable|manifest' web/index.html
+          test -f web/push-sw.js && test -f web/manifest.json
+
+      - name: Descargar dependencias
+        run: flutter pub get
+
+      # Bloqueante: con tests en rojo no se publica la web.
+      - name: Pruebas
+        run: flutter test
+
+      # Sin service worker de caché de Flutter: El único worker
+      # es push-sw.js (solo push), así no hay versiones viejas
+      # servidas desde caché tras publicar.
+      - name: Compilar la versión web
+        run: flutter build web --release --base-href /la-redonda-fantasy/ --pwa-strategy=none
+
+      - name: Preparar la publicación
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
